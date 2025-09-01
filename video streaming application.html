@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>video streaming demo — single file</title>
+<style>
+  :root{
+    --bg:#0d1022; --panel:#151a33; --muted:#9aa3bb; --text:#e8edff; --border:#22294a;
+    --accent:#7aa2ff; --ok:#85f2d0; --warn:#ffd27a; --err:#ff7a7a; --shadow:rgba(0,0,0,.35)
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:linear-gradient(120deg,#0b0f22,#0c1230 45%,#0e1336);color:var(--text);
+       font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Inter,Helvetica,Arial}
+  a{color:var(--ok);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1180px;margin:22px auto;padding:0 14px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:42px;height:42px;border-radius:12px;background:
+    radial-gradient(circle at 30% 30%, var(--accent), transparent 60%),
+    radial-gradient(circle at 70% 70%, var(--ok), transparent 60%), #0b0e1a; box-shadow:0 8px 26px var(--shadow)}
+  h1{margin:0;font-size:22px;letter-spacing:.2px}
+  .note{color:var(--muted);font-size:13px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px;
+        box-shadow:0 10px 32px var(--shadow)}
+  .grid{display:grid;grid-template-columns:280px 1fr;gap:14px}
+  @media (max-width:1000px){.grid{grid-template-columns:1fr}}
+  label{display:block;margin:8px 0 6px;color:var(--muted);font-size:13px}
+  input,textarea,select,button{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);
+                               background:#0f1530;color:var(--text);font:inherit;outline:none}
+  textarea{resize:vertical;min-height:80px}
+  input:focus,textarea:focus,select:focus{border-color:#2b64ff;box-shadow:0 0 0 3px rgba(122,162,255,.15)}
+  .btn{cursor:pointer;background:linear-gradient(180deg,#2b64ff,#1e47d0);border:none}
+  .btn.ghost{background:transparent;border:1px dashed var(--border)}
+  .btn.secondary{background:#131a3c}
+  .btn.danger{background:linear-gradient(180deg,#ff6464,#d94747)}
+  .row{display:flex;gap:10px;align-items:center}
+  .row>*{flex:1}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .tab{padding:8px 12px;border-radius:999px;border:1px solid var(--border);background:#0c1331;cursor:pointer}
+  .tab.active{background:#0a1a4b;border-color:#2c5bff}
+  .muted{color:var(--muted)}
+  .small{font-size:13px}
+  .mini{font-size:12px;color:var(--muted)}
+  .divider{height:1px;background:var(--border);margin:10px 0}
+  .video-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media (max-width:1100px){.video-grid{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:720px){.video-grid{grid-template-columns:1fr}}
+  .vcard{display:flex;flex-direction:column;gap:8px;background:#0f1638;border:1px solid var(--border);
+         border-radius:12px;padding:10px}
+  .meta{display:flex;justify-content:space-between;gap:10px;align-items:center}
+  .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .badge{font-size:11px;padding:4px 8px;border-radius:999px;border:1px solid var(--border);background:#0a1434}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  video{width:100%;max-height:320px;border-radius:10px;background:#0a0f28;border:1px solid var(--border)}
+  .auth{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);
+    background:#0b1633;border:1px solid var(--border);padding:10px 14px;border-radius:12px;
+    color:var(--text);font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s ease}
+  .toast.show{opacity:1}
+  .empty{padding:18px;border:1px dashed var(--border);border-radius:12px;text-align:center;background:#0c1331}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <div>
+        <h1>streambox (demo)</h1>
+        <div class="note">client-side prototype using indexeddb. upload small videos, set privacy, track views.</div>
+      </div>
+    </div>
+    <div class="auth card" style="padding:8px 10px">
+      <input id="uname" placeholder="username"/>
+      <button id="loginBtn" class="btn">login / switch</button>
+      <button id="logoutBtn" class="btn secondary">logout</button>
+      <span id="who" class="mini">not signed in</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <aside class="card">
+      <h2 style="margin:0 0 8px;font-size:16px">upload</h2>
+      <label>video file</label>
+      <input id="file" type="file" accept="video/*"/>
+      <label>title</label>
+      <input id="title" placeholder="my clip"/>
+      <label>description</label>
+      <textarea id="desc" placeholder="what is this video about?"></textarea>
+      <label>privacy</label>
+      <select id="privacy">
+        <option value="public">public (visible to everyone)</option>
+        <option value="private">private (only you)</option>
+      </select>
+      <div class="row" style="margin-top:10px">
+        <button id="uploadBtn" class="btn">upload</button>
+        <button id="clearBtn" class="btn secondary">clear</button>
+      </div>
+      <div class="divider"></div>
+      <div class="mini">tip: keep files small (browser storage is limited). supported types depend on your browser (mp4/h264, webm, etc).</div>
+    </aside>
+
+    <main>
+      <div class="card" style="margin-bottom:12px">
+        <div class="tabs">
+          <button class="tab active" data-tab="feed">public feed</button>
+          <button class="tab" data-tab="mine">my videos</button>
+          <button class="tab" data-tab="private">my private</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <input id="search" placeholder="search title/owner"/>
+          <div class="mini" id="counts"></div>
+        </div>
+      </div>
+
+      <section id="feed" class="video-grid"></section>
+      <section id="mine" class="video-grid" style="display:none"></section>
+      <section id="private" class="video-grid" style="display:none"></section>
+    </main>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+  // simple video streaming demo with IndexedDB
+  const $ = s => document.querySelector(s);
+  const DB = { name:'streambox.v1', db:null };
+  const storeName = 'videos';
+  const USER_KEY = 'streambox.user';
+  const VIEW_SESSION_PREFIX = 'viewed:'; // per-session dedupe
+
+  const state = { user: null };
+
+  // open/create db
+  function openDB(){
+    return new Promise((res, rej)=>{
+      const req = indexedDB.open(DB.name, 1);
+      req.onupgradeneeded = e=>{
+        const db = e.target.result;
+        const store = db.createObjectStore(storeName, { keyPath:'id' });
+        store.createIndex('owner','owner',{unique:false});
+        store.createIndex('privacy','privacy',{unique:false});
+        store.createIndex('createdAt','createdAt',{unique:false});
+      };
+      req.onsuccess = e=>{ DB.db = e.target.result; res(DB.db); };
+      req.onerror = e=> rej(e.target.error);
+    });
+  }
+
+  function tx(mode='readonly'){
+    return DB.db.transaction([storeName], mode).objectStore(storeName);
+  }
+
+  function putVideo(rec){
+    return new Promise((res, rej)=>{
+      const r = tx('readwrite').put(rec);
+      r.onsuccess = res; r.onerror = e=>rej(e.target.error);
+    });
+  }
+  function getVideo(id){
+    return new Promise((res, rej)=>{
+      const r = tx('readonly').get(id);
+      r.onsuccess = ()=>res(r.result); r.onerror = e=>rej(e.target.error);
+    });
+  }
+  function deleteVideo(id){
+    return new Promise((res, rej)=>{
+      const r = tx('readwrite').delete(id);
+      r.onsuccess = res; r.onerror = e=>rej(e.target.error);
+    });
+  }
+  function getAll(){
+    return new Promise((res, rej)=>{
+      const r = tx('readonly').getAll();
+      r.onsuccess = ()=>res(r.result||[]); r.onerror = e=>rej(e.target.error);
+    });
+  }
+
+  function toast(msg){
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    setTimeout(()=>t.classList.remove('show'), 1600);
+  }
+
+  function setUser(name){
+    state.user = name ? name.trim() : null;
+    if(state.user){ localStorage.setItem(USER_KEY, state.user); $('#who').textContent = `signed in as ${state.user}`; }
+    else{ localStorage.removeItem(USER_KEY); $('#who').textContent = 'not signed in'; }
+    refresh();
+  }
+
+  // upload
+  $('#uploadBtn').onclick = async ()=>{
+    try{
+      if(!state.user){ toast('please login first'); return; }
+      const file = $('#file').files[0];
+      const title = $('#title').value.trim() || (file ? file.name : '');
+      const desc = $('#desc').value.trim();
+      const privacy = $('#privacy').value;
+      if(!file){ toast('choose a video file'); return; }
+      if(!title){ toast('enter a title'); return; }
+
+      // create record
+      const id = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+      const rec = {
+        id, owner: state.user, title, desc, privacy,
+        createdAt: Date.now(), views: 0,
+        type: file.type, size: file.size,
+        blob: file // store the File/Blob directly in IndexedDB
+      };
+      await putVideo(rec);
+      $('#file').value=''; $('#title').value=''; $('#desc').value=''; $('#privacy').value='public';
+      toast('uploaded');
+      refresh();
+    }catch(e){ console.error(e); toast('upload failed'); }
+  };
+  $('#clearBtn').onclick = ()=>{ $('#file').value=''; $('#title').value=''; $('#desc').value=''; };
+
+  // login/logout
+  $('#loginBtn').onclick = ()=> setUser($('#uname').value);
+  $('#logoutBtn').onclick = ()=> setUser(null);
+
+  // tabs
+  document.querySelectorAll('.tab').forEach(btn=>{
+    btn.onclick = ()=>{
+      document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+      btn.classList.add('active');
+      ['feed','mine','private'].forEach(id=> $('#'+id).style.display = (btn.dataset.tab===id)?'grid':'none');
+    };
+  });
+
+  // search
+  $('#search').oninput = ()=> refresh();
+
+  // render helpers
+  function fmtBytes(n){
+    if(!n && n!==0) return '';
+    const u=['B','KB','MB','GB']; let i=0; let v=n; while(v>=1024 && i<u.length-1){ v/=1024;i++; }
+    return v.toFixed( (i===0)?0:1 ) + ' ' + u[i];
+  }
+  function fmtDate(ts){ return new Date(ts).toLocaleString(); }
+
+  function createVideoCard(rec, isOwner){
+    const card = document.createElement('div');
+    card.className = 'vcard';
+
+    const url = URL.createObjectURL(rec.blob); // create per-card object URL
+    const v = document.createElement('video');
+    v.src = url; v.controls = true; v.preload = 'metadata'; v.playsInline = true;
+    v.onloadedmetadata = ()=>{ URL.revokeObjectURL(url); }; // release once loaded (source stays)
+    // count views once per session per video when play first time
+    let counted = sessionStorage.getItem(VIEW_SESSION_PREFIX + rec.id);
+    v.addEventListener('play', async ()=>{
+      if(counted) return;
+      counted = '1'; sessionStorage.setItem(VIEW_SESSION_PREFIX + rec.id, '1');
+      try{
+        const fresh = await getVideo(rec.id);
+        if(fresh){
+          fresh.views = (fresh.views||0) + 1;
+          await putVideo(fresh);
+          // update pill
+          const viewsEl = card.querySelector('.views'); if(viewsEl){ viewsEl.textContent = fresh.views + ' views'; }
+        }
+      }catch{}
+    });
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.innerHTML = `
+      <div style="min-width:0">
+        <div class="title" title="${rec.title}">${rec.title}</div>
+        <div class="mini">${rec.owner} • ${fmtDate(rec.createdAt)} • ${fmtBytes(rec.size)}</div>
+      </div>
+      <div class="badge views">${(rec.views||0)} views</div>
+    `;
+
+    const desc = document.createElement('div');
+    desc.className = 'small muted';
+    desc.textContent = rec.desc || '';
+
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+
+    if(isOwner){
+      const toggle = document.createElement('button');
+      toggle.className = 'btn ghost small';
+      toggle.textContent = rec.privacy === 'public' ? 'make private' : 'make public';
+      toggle.onclick = async ()=>{
+        rec.privacy = (rec.privacy === 'public') ? 'private' : 'public';
+        await putVideo(rec); toast('updated'); refresh();
+      };
+      const del = document.createElement('button');
+      del.className = 'btn danger small';
+      del.textContent = 'delete';
+      del.onclick = async ()=>{
+        if(confirm('delete this video?')){ await deleteVideo(rec.id); toast('deleted'); refresh(); }
+      };
+      const dl = document.createElement('button');
+      dl.className = 'btn secondary small'; dl.textContent = 'download';
+      dl.onclick = ()=>{
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(rec.blob);
+        a.download = (rec.title || 'video') + (rec.type && rec.type.includes('mp4') ? '.mp4' : '');
+        a.click();
+      };
+      actions.append(toggle, del, dl);
+    }else{
+      const share = document.createElement('button');
+      share.className = 'btn ghost small';
+      share.textContent = 'copy share link';
+      share.onclick = async ()=>{
+        // in this demo, a "share link" just encodes the video id in the fragment
+        const shareUrl = location.origin + location.pathname + '#v=' + encodeURIComponent(rec.id);
+        await navigator.clipboard.writeText(shareUrl).catch(()=>{});
+        toast('copied');
+      };
+      actions.append(share);
+    }
+
+    card.append(v, meta, desc, actions);
+    return card;
+  }
+
+  async function renderSections(){
+    const all = await getAll();
+    const term = $('#search').value.trim().toLowerCase();
+
+    const visiblePublic = all
+      .filter(r => r.privacy === 'public')
+      .filter(r => !term || (r.title.toLowerCase().includes(term) || r.owner.toLowerCase().includes(term)))
+      .sort((a,b)=>b.createdAt - a.createdAt);
+
+    const mine = state.user ? all.filter(r => r.owner === state.user).sort((a,b)=>b.createdAt - a.createdAt) : [];
+    const minePrivate = mine.filter(r => r.privacy === 'private');
+
+    $('#counts').textContent = `${visiblePublic.length} public • ${mine.length} mine`;
+
+    const feedEl = $('#feed'); feedEl.innerHTML = '';
+    const mineEl = $('#mine'); mineEl.innerHTML = '';
+    const privEl = $('#private'); privEl.innerHTML = '';
+
+    if(visiblePublic.length===0){
+      const emp = document.createElement('div'); emp.className='empty small'; emp.textContent='no public videos yet';
+      feedEl.appendChild(emp);
+    }else{
+      visiblePublic.forEach(r => feedEl.appendChild(createVideoCard(r, r.owner===state.user)));
+    }
+
+    if(state.user){
+      if(mine.length===0){
+        const emp = document.createElement('div'); emp.className='empty small'; emp.textContent='you have not uploaded any videos yet';
+        mineEl.appendChild(emp);
+      }else{
+        mine.forEach(r => mineEl.appendChild(createVideoCard(r, true)));
+      }
+
+      if(minePrivate.length===0){
+        const emp = document.createElement('div'); emp.className='empty small'; emp.textContent='no private videos';
+        privEl.appendChild(emp);
+      }else{
+        minePrivate.forEach(r => privEl.appendChild(createVideoCard(r, true)));
+      }
+    }else{
+      const emp = document.createElement('div'); emp.className='empty small'; emp.innerHTML='login to see your uploads';
+      mineEl.appendChild(emp); privEl.appendChild(emp.cloneNode(true));
+    }
+  }
+
+  async function refresh(){ await renderSections(); }
+
+  // deep-link to a specific video by id in the hash (#v=...)
+  async function maybeOpenDirect(){
+    if(!location.hash.startsWith('#v=')) return;
+    const id = decodeURIComponent(location.hash.slice(3));
+    const rec = (await getAll()).find(r => r.id === id);
+    if(!rec){ toast('video not found in this browser'); return; }
+    // switch to feed and scroll to card
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelector('.tab[data-tab="feed"]').classList.add('active');
+    ['feed','mine','private'].forEach(id2=> $('#'+id2).style.display = (id2==='feed')?'grid':'none');
+    await renderSections();
+    // naive scroll: find title match
+    const cards = Array.from(document.querySelectorAll('#feed .vcard .title'));
+    const idx = cards.findIndex(el => el.textContent === rec.title);
+    if(idx>=0){ cards[idx].scrollIntoView({behavior:'smooth',block:'center'}); }
+  }
+
+  // init
+  (async function(){
+    await openDB();
+    const u = localStorage.getItem(USER_KEY);
+    if(u){ state.user = u; $('#who').textContent = `signed in as ${u}`; $('#uname').value = u; }
+    await refresh();
+    await maybeOpenDirect();
+    window.addEventListener('hashchange', maybeOpenDirect);
+  })();
+</script>
+
+<!--
+limitations and next steps (for a real app):
+- this demo stores files in indexeddb; browsers limit storage (tens to hundreds of MB). not for large libraries.
+- accounts are local usernames; no passwords; no multi-device sync.
+- no transcoding, thumbnails, or adaptive streaming.
+
+production architecture sketch:
+- storage: s3/gcs + cloudfront (cdn); upload via signed urls; keep originals; transcode to HLS (m3u8) with multiple bitrates.
+- backend: node/express (auth, access control, view counting, signed urls). db: postgres (users, videos, views), redis for counters.
+- features: chunked uploads, resumable (tus), background workers (ffmpeg), preview thumbnails, comments/likes, reporting.
+-->
+</body>
+</html>
